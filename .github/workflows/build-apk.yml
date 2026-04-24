@@ -1,0 +1,211 @@
+name: Build Simple Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: "stable"
+
+      - name: Create Flutter app
+        run: |
+          flutter create smart_room_ai
+          cd smart_room_ai
+          flutter pub add image_picker http
+
+      - name: Write app code
+        run: |
+          cat > smart_room_ai/lib/main.dart <<'EOF'
+          import 'dart:io';
+          import 'package:flutter/material.dart';
+          import 'package:image_picker/image_picker.dart';
+
+          void main() {
+            runApp(const SmartRoomAI());
+          }
+
+          class SmartRoomAI extends StatelessWidget {
+            const SmartRoomAI({super.key});
+
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'Smart Room AI',
+                theme: ThemeData(
+                  colorSchemeSeed: Colors.deepPurple,
+                  useMaterial3: true,
+                ),
+                home: const HomePage(),
+              );
+            }
+          }
+
+          class HomePage extends StatefulWidget {
+            const HomePage({super.key});
+
+            @override
+            State<HomePage> createState() => _HomePageState();
+          }
+
+          class _HomePageState extends State<HomePage> {
+            File? image;
+            String style = 'Modern';
+            bool loading = false;
+
+            final picker = ImagePicker();
+
+            Future<void> pickCamera() async {
+              final picked = await picker.pickImage(source: ImageSource.camera);
+              if (picked != null) {
+                setState(() {
+                  image = File(picked.path);
+                });
+              }
+            }
+
+            Future<void> pickGallery() async {
+              final picked = await picker.pickImage(source: ImageSource.gallery);
+              if (picked != null) {
+                setState(() {
+                  image = File(picked.path);
+                });
+              }
+            }
+
+            Future<void> generateDesign() async {
+              setState(() => loading = true);
+              await Future.delayed(const Duration(seconds: 2));
+              setState(() => loading = false);
+
+              if (!mounted) return;
+              showDialog(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('Smart Room AI'),
+                  content: const Text(
+                    'هذه نسخة APK تجريبية. الكاميرا تعمل، واختيار التصميم يعمل. لتوليد صورة حقيقية بالذكاء الاصطناعي نحتاج ربط التطبيق بسيرفر AI.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('OK'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Smart Room AI'),
+                  centerTitle: true,
+                ),
+                body: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const Text(
+                      'صوّر غرفتك واختر ستايل التصميم.',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 280,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: image == null
+                          ? const Center(child: Text('لا توجد صورة بعد'))
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Image.file(image!, fit: BoxFit.cover),
+                            ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: pickCamera,
+                            icon: const Icon(Icons.camera_alt),
+                            label: const Text('كاميرا'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: pickGallery,
+                            icon: const Icon(Icons.photo),
+                            label: const Text('معرض'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      value: style,
+                      decoration: const InputDecoration(
+                        labelText: 'ستايل التصميم',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Modern', child: Text('مودرن')),
+                        DropdownMenuItem(value: 'Luxury', child: Text('فاخر')),
+                        DropdownMenuItem(value: 'Minimal', child: Text('بسيط')),
+                        DropdownMenuItem(value: 'Arabic', child: Text('عربي')),
+                      ],
+                      onChanged: (v) => setState(() => style = v ?? 'Modern'),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: loading ? null : generateDesign,
+                      icon: loading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.auto_awesome),
+                      label: Text(loading ? 'جاري التحسين...' : 'تخيل التصميم المحسن'),
+                    ),
+                  ],
+                ),
+              );
+            }
+          }
+          EOF
+
+      - name: Add Android permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("smart_room_ai/android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace(
+              "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">",
+              "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\\n    <uses-permission android:name=\"android.permission.CAMERA\" />\\n    <uses-permission android:name=\"android.permission.INTERNET\" />"
+          )
+          p.write_text(s)
+          PY
+
+      - name: Build APK
+        run: |
+          cd smart_room_ai
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-room-ai-apk
+          path: smart_room_ai/build/app/outputs/flutter-apk/app-release.apk

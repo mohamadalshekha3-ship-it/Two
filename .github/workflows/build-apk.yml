@@ -1,4 +1,4 @@
-name: Build Simple Android APK
+name: Build Arabic Smart Design APK
 
 on:
   workflow_dispatch:
@@ -16,34 +16,54 @@ jobs:
 
       - name: Create Flutter app
         run: |
-          flutter create smart_room_ai
-          cd smart_room_ai
-          flutter pub add image_picker http
+          flutter create smart_design_ai
+          cd smart_design_ai
+          flutter pub add image_picker http path_provider
 
-      - name: Write app code
+      - name: Write professional Arabic app code
         run: |
-          cat > smart_room_ai/lib/main.dart <<'EOF'
+          cat > smart_design_ai/lib/main.dart <<'EOF'
+          import 'dart:convert';
           import 'dart:io';
+          import 'dart:typed_data';
+
           import 'package:flutter/material.dart';
           import 'package:image_picker/image_picker.dart';
+          import 'package:http/http.dart' as http;
 
           void main() {
-            runApp(const SmartRoomAI());
+            runApp(const SmartDesignApp());
           }
 
-          class SmartRoomAI extends StatelessWidget {
-            const SmartRoomAI({super.key});
+          const String appName = 'التصميم الذكي';
+          const String designerName = 'المصمم محمد فاروق الشيخة';
+
+          // لاحقاً ضع هنا رابط السيرفر الحقيقي الخاص بالذكاء الاصطناعي
+          // مثال: https://your-server.onrender.com
+          const String backendUrl = '';
+
+          class SmartDesignApp extends StatelessWidget {
+            const SmartDesignApp({super.key});
 
             @override
             Widget build(BuildContext context) {
               return MaterialApp(
                 debugShowCheckedModeBanner: false,
-                title: 'Smart Room AI',
+                title: appName,
+                locale: const Locale('ar'),
                 theme: ThemeData(
-                  colorSchemeSeed: Colors.deepPurple,
                   useMaterial3: true,
+                  fontFamily: 'Roboto',
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: const Color(0xFF5B2B82),
+                    brightness: Brightness.light,
+                  ),
+                  scaffoldBackgroundColor: const Color(0xFFF7F2FA),
                 ),
-                home: const HomePage(),
+                home: const Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: HomePage(),
+                ),
               );
             }
           }
@@ -56,47 +76,104 @@ jobs:
           }
 
           class _HomePageState extends State<HomePage> {
-            File? image;
-            String style = 'Modern';
+            final ImagePicker picker = ImagePicker();
+
+            File? selectedImage;
+            Uint8List? resultImage;
             bool loading = false;
+            String selectedStyle = 'مودرن';
 
-            final picker = ImagePicker();
+            final List<String> styles = const [
+              'مودرن',
+              'فاخر',
+              'بسيط',
+              'عربي',
+              'كلاسيكي',
+              'مكتب منزلي',
+              'غرفة نوم',
+              'صالون',
+            ];
 
-            Future<void> pickCamera() async {
-              final picked = await picker.pickImage(source: ImageSource.camera);
-              if (picked != null) {
-                setState(() {
-                  image = File(picked.path);
-                });
-              }
-            }
+            Future<void> pickImage(ImageSource source) async {
+              final XFile? image = await picker.pickImage(
+                source: source,
+                imageQuality: 88,
+                maxWidth: 1600,
+              );
 
-            Future<void> pickGallery() async {
-              final picked = await picker.pickImage(source: ImageSource.gallery);
-              if (picked != null) {
-                setState(() {
-                  image = File(picked.path);
-                });
-              }
+              if (image == null) return;
+
+              setState(() {
+                selectedImage = File(image.path);
+                resultImage = null;
+              });
             }
 
             Future<void> generateDesign() async {
-              setState(() => loading = true);
-              await Future.delayed(const Duration(seconds: 2));
-              setState(() => loading = false);
+              if (selectedImage == null) {
+                showMessage('اختر أو صوّر الغرفة أولاً.');
+                return;
+              }
 
-              if (!mounted) return;
+              if (backendUrl.isEmpty) {
+                showMessage(
+                  'هذه النسخة احترافية وجاهزة للربط. لتوليد صورة حقيقية بالذكاء الاصطناعي يجب إضافة رابط السيرفر داخل الكود.',
+                );
+                return;
+              }
+
+              setState(() {
+                loading = true;
+                resultImage = null;
+              });
+
+              try {
+                final request = http.MultipartRequest(
+                  'POST',
+                  Uri.parse('$backendUrl/enhance-room'),
+                );
+
+                request.fields['style'] = selectedStyle;
+                request.fields['designer'] = designerName;
+                request.files.add(
+                  await http.MultipartFile.fromPath(
+                    'image',
+                    selectedImage!.path,
+                  ),
+                );
+
+                final streamed = await request.send();
+                final response = await http.Response.fromStream(streamed);
+
+                if (response.statusCode != 200) {
+                  throw Exception(response.body);
+                }
+
+                final data = jsonDecode(response.body);
+                final b64 = data['image_base64'] as String;
+
+                setState(() {
+                  resultImage = base64Decode(b64);
+                });
+              } catch (e) {
+                showMessage('حدث خطأ أثناء إنشاء التصميم. تأكد من اتصال السيرفر.');
+              } finally {
+                setState(() {
+                  loading = false;
+                });
+              }
+            }
+
+            void showMessage(String text) {
               showDialog(
                 context: context,
                 builder: (_) => AlertDialog(
-                  title: const Text('Smart Room AI'),
-                  content: const Text(
-                    'هذه نسخة APK تجريبية. الكاميرا تعمل، واختيار التصميم يعمل. لتوليد صورة حقيقية بالذكاء الاصطناعي نحتاج ربط التطبيق بسيرفر AI.',
-                  ),
+                  title: const Text(appName),
+                  content: Text(text),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('OK'),
+                      child: const Text('حسناً'),
                     ),
                   ],
                 ),
@@ -106,106 +183,349 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
-                appBar: AppBar(
-                  title: const Text('Smart Room AI'),
-                  centerTitle: true,
-                ),
-                body: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    const Text(
-                      'صوّر غرفتك واختر ستايل التصميم.',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      height: 280,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: image == null
-                          ? const Center(child: Text('لا توجد صورة بعد'))
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: Image.file(image!, fit: BoxFit.cover),
+                body: SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      const SizedBox(height: 8),
+
+                      const AppHeader(),
+
+                      const SizedBox(height: 22),
+
+                      PremiumCard(
+                        child: Column(
+                          children: [
+                            Text(
+                              'حوّل صورة غرفتك إلى تصميم داخلي أجمل وأكثر احترافية خلال لحظات.',
+                              style: TextStyle(
+                                fontSize: 17,
+                                height: 1.6,
+                                color: Colors.grey.shade800,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: pickCamera,
-                            icon: const Icon(Icons.camera_alt),
-                            label: const Text('كاميرا'),
-                          ),
+                            const SizedBox(height: 18),
+                            ImagePreview(
+                              title: 'صورة الغرفة',
+                              imageFile: selectedImage,
+                              imageBytes: null,
+                              emptyText: 'لم يتم اختيار صورة بعد',
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: loading
+                                        ? null
+                                        : () => pickImage(ImageSource.camera),
+                                    icon: const Icon(Icons.camera_alt_rounded),
+                                    label: const Text('تصوير'),
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      backgroundColor: const Color(0xFF5B2B82),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: loading
+                                        ? null
+                                        : () => pickImage(ImageSource.gallery),
+                                    icon: const Icon(Icons.photo_library_rounded),
+                                    label: const Text('المعرض'),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      foregroundColor: const Color(0xFF5B2B82),
+                                      side: const BorderSide(
+                                        color: Color(0xFF5B2B82),
+                                        width: 1.4,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: pickGallery,
-                            icon: const Icon(Icons.photo),
-                            label: const Text('معرض'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      value: style,
-                      decoration: const InputDecoration(
-                        labelText: 'ستايل التصميم',
-                        border: OutlineInputBorder(),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'Modern', child: Text('مودرن')),
-                        DropdownMenuItem(value: 'Luxury', child: Text('فاخر')),
-                        DropdownMenuItem(value: 'Minimal', child: Text('بسيط')),
-                        DropdownMenuItem(value: 'Arabic', child: Text('عربي')),
-                      ],
-                      onChanged: (v) => setState(() => style = v ?? 'Modern'),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: loading ? null : generateDesign,
-                      icon: loading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_awesome),
-                      label: Text(loading ? 'جاري التحسين...' : 'تخيل التصميم المحسن'),
-                    ),
-                  ],
+
+                      const SizedBox(height: 18),
+
+                      PremiumCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'اختر ستايل التصميم',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2C183A),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              value: selectedStyle,
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: const Color(0xFFF7F2FA),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                              items: styles
+                                  .map(
+                                    (style) => DropdownMenuItem(
+                                      value: style,
+                                      child: Text(style),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: loading
+                                  ? null
+                                  : (value) {
+                                      setState(() {
+                                        selectedStyle = value ?? 'مودرن';
+                                      });
+                                    },
+                            ),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: loading ? null : generateDesign,
+                              icon: loading
+                                  ? const SizedBox(
+                                      width: 19,
+                                      height: 19,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.auto_awesome_rounded),
+                              label: Text(
+                                loading ? 'جاري إنشاء التصميم...' : 'إنشاء التصميم الذكي',
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                backgroundColor: const Color(0xFF5B2B82),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(22),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      PremiumCard(
+                        child: Column(
+                          children: [
+                            ImagePreview(
+                              title: 'التصميم الناتج',
+                              imageFile: null,
+                              imageBytes: resultImage,
+                              emptyText: 'سيظهر التصميم هنا بعد الربط بسيرفر الذكاء الاصطناعي',
+                            ),
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF8E1),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: const Text(
+                                'ملاحظة: لتفعيل التوليد الحقيقي، يجب ربط التطبيق بسيرفر AI آمن يحتوي مفتاح API. لا تضع مفتاح API داخل APK.',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.5,
+                                  color: Color(0xFF5D4037),
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      const Text(
+                        '© المصمم محمد فاروق الشيخة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFF5B2B82),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+                    ],
+                  ),
                 ),
               );
             }
           }
-          EOF
 
-      - name: Add Android permissions
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("smart_room_ai/android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          s = s.replace(
-              "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">",
-              "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\\n    <uses-permission android:name=\"android.permission.CAMERA\" />\\n    <uses-permission android:name=\"android.permission.INTERNET\" />"
-          )
-          p.write_text(s)
-          PY
+          class AppHeader extends StatelessWidget {
+            const AppHeader({super.key});
 
-      - name: Build APK
-        run: |
-          cd smart_room_ai
-          flutter build apk --release
+            @override
+            Widget build(BuildContext context) {
+              return Column(
+                children: [
+                  Container(
+                    width: 92,
+                    height: 92,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(30),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                        colors: [
+                          Color(0xFF7B3FB4),
+                          Color(0xFF4A1F69),
+                          Color(0xFFE2B96B),
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.18),
+                          blurRadius: 22,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: SmartLogo(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    appName,
+                    style: TextStyle(
+                      fontSize: 31,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF2C183A),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    designerName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF7B3FB4),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              );
+            }
+          }
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: smart-room-ai-apk
-          path: smart_room_ai/build/app/outputs/flutter-apk/app-release.apk
+          class SmartLogo extends StatelessWidget {
+            const SmartLogo({super.key});
+
+            @override
+            Widget build(BuildContext context) {
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.16),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chair_alt_rounded,
+                    size: 42,
+                    color: Colors.white,
+                  ),
+                  Positioned(
+                    top: 16,
+                    left: 18,
+                    child: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 21,
+                      color: const Color(0xFFE2B96B),
+                    ),
+                  ),
+                ],
+              );
+            }
+          }
+
+          class PremiumCard extends StatelessWidget {
+            final Widget child;
+
+            const PremiumCard({super.key, required this.child});
+
+            @override
+            Widget build(BuildContext context) {
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.07),
+                      blurRadius: 22,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: child,
+              );
+            }
+          }
+
+          class ImagePreview extends StatelessWidget {
+            final String title;
+            final File? imageFile;
+            final Uint8List? imageBytes;
+            final String emptyText;
+
+            const ImagePreview({
+              super.key,
+              required this.title,
+              required this.imageFile,
+              required this.imageBytes,
+              required this.emptyText,
+            });
+
+            @override
+            Widget build(BuildContext context) {
+              Widget content;
+
+              if (imageFile != null) {
+                content = Image.file(imageFile!, fit: BoxFit.cover);
+              } else if (imageBytes != null) {
+                content = Image.memory(imageBytes!, fit: BoxFit.cover);
+              } else {
+                content = Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18)

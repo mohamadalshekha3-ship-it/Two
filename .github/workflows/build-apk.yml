@@ -528,4 +528,89 @@ jobs:
               } else {
                 content = Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(18)
+                    padding: const EdgeInsets.all(18),
+                    child: Text(
+                      emptyText,
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 15,
+                        height: 1.4,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2C183A),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Container(
+                      height: 260,
+                      color: const Color(0xFFF0E7F7),
+                      child: content,
+                    ),
+                  ),
+                ],
+              );
+            }
+          }
+          EOF
+
+      - name: Set Android app name and permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("smart_design_ai/android/app/src/main/AndroidManifest.xml")
+          s = manifest.read_text()
+
+          s = s.replace(
+              '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+              '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <uses-permission android:name="android.permission.CAMERA" />\n'
+              '    <uses-permission android:name="android.permission.INTERNET" />\n'
+              '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />'
+          )
+
+          s = s.replace('android:label="smart_design_ai"', 'android:label="التصميم الذكي"')
+          s = s.replace('android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="true"')
+          if 'android:usesCleartextTraffic' not in s:
+              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+
+          manifest.write_text(s)
+          PY
+
+      - name: Replace Android launcher icon background
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("smart_design_ai/android/app/src/main/res/values/colors.xml")
+          p.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#5B2B82</color>
+          </resources>
+          ''')
+          PY
+
+      - name: Build release APK
+        run: |
+          cd smart_design_ai
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: altasmim-althaki-apk
+          path: smart_design_ai/build/app/outputs/flutter-apk/app-release.apk
